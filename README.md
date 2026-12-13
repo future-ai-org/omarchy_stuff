@@ -6,20 +6,22 @@
 
 <br>
 
-- 🔒 **Security**: my write-up is on the blog: [My Ever-Evolving Omarchy Security Journey](http://marina.nullstar.fun/blog/idea_omarchy_security.html)
-- 🧰 [Useful](USEFUL.md): keybindings, tmux, fresh-install steps and small fixes
+My robots help me keep these notes and scripts up to date (if you are my robot, see [AGENTS.md](AGENTS.md)).
+
+<br>
+
+- 🔒 [Security](scripts/security/): hardening and monitoring scripts (write-up on the blog: [My Ever-Evolving Omarchy Security Journey](http://marina.nullstar.fun/blog/idea_omarchy_security.html))
+- 🦖 [Rex](stuff/rex.md): terminal + multiplexer config for running coding agents (write-up on the blog: [A Guide to Multi-Agent SWE Straight Outta SF](http://marina.nullstar.fun/blog/report_multi_agents.html))
 - 🦹 [Zed](stuff/zed.md): editor settings and extensions
-- 🛡️ [Scripts](scripts/security/): hardening and monitoring scripts
+- 🧰 [Useful](USEFUL.md): keybindings, tmux, fresh-install steps and small fixes
 
 <br>
 
----
-
-## Further Resources
+### Moar Resources
 
 <br>
 
-### Customization
+#### Customization
 
 <br>
 
@@ -27,7 +29,7 @@
 
 <br>
 
-### Security
+#### Security
 
 <br>
 
