@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# herdr-tplan: turn a rough goal into tasks, then hand them to a crew or a fleet.
+# A planner agent beside me reads the goal and the code, decides whether it is one change
+# (a crew task.md) or several independent ones (a fleet TASKS.txt, one "slug: task" per line),
+# and writes exactly one of the two from the templates in templates/. Then I pick: launch,
+# edit it first, or stop. It writes nothing but .tplan/<id>/, which stays out of git.
+#
+# Usage: herdr-tplan "goal"
+#        herdr-tplan -f goal.md
+# Env:   TPLAN_AGENT=claude
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+bin=$(dirname "$(readlink -f "$0")")
+templates="$bin/templates"
+
+if [[ ${1:-} == -f ]]; then goal=$(<"${2:?usage: herdr-tplan -f FILE}"); else goal=${1:-}; fi
+[[ -n $goal ]] || die 'usage: herdr-tplan "goal" | herdr-tplan -f FILE'
+[[ -n $ANCHOR ]] || die "no pane to split"
+
+kind=${TPLAN_AGENT:-claude}
+id=$(short_id)
+dir="$HERE/.tplan/$id" rel=".tplan/$id"
+mkdir -p "$dir"
+ignore_locally .tplan
+printf '%s\n' "$goal" >"$dir/goal.md"
+cp "$templates/task.md" "$dir/task.template.md"
+cp "$templates/TASKS.txt" "$dir/TASKS.template.txt"
+say "tplan $id in $HERE (handoff: $rel/)"
+
+name="tplan-$id"
+pane=$(split "$ANCHOR" right "$HERE")
+start "$name" "$kind" "$pane"
+
+say "planning…"
+turn "$name" "You are the TASK PLANNER. Read $rel/goal.md, then explore this repo enough to split the goal well. \
+Do not edit any file outside $rel/. Decide: is it ONE change that has to be right (crew) or SEVERAL independent \
+changes that touch different files (fleet)? Then write exactly one file: \
+for a crew, $rel/task.md following $rel/task.template.md (task, context with the real file paths, done when); \
+for a fleet, $rel/TASKS.txt following $rel/TASKS.template.txt: one 'slug: what to do' per line, lowercase slugs, \
+each task self-contained (its agent sees only that line), no two tasks touching the same file, 2 to 8 tasks. \
+If the parts depend on each other, choose the crew. Reply with one line: crew or fleet, and why."
+
+if [[ -s $dir/TASKS.txt ]] && grep -qv '^\s*\(#\|$\)' "$dir/TASKS.txt"; then
+  mode=fleet file="$dir/TASKS.txt"
+elif [[ -s $dir/task.md ]]; then
+  mode=crew file="$dir/task.md"
+else
+  die "the planner wrote neither $rel/task.md nor $rel/TASKS.txt"
+fi
+ok "planned as a $mode: ${file#"$HERE"/}"
+notify "📝 tplan $id: $mode ready" "${file#"$HERE"/}"
+
+while :; do
+  command -v glow >/dev/null && glow "$file" || cat "$file"
+  if ! command -v gum >/dev/null; then
+    say "launch it with: herdr-$mode -f ${file#"$HERE"/}$([[ $mode == fleet ]] && printf ' --watch')"
+    exit 0
+  fi
+  pick=$(gum choose --header "📝 tplan $id: $mode" "🚀  launch the $mode" "✏️  edit it first" "🛑  stop here") || exit 0
+  case $pick in
+    *launch*) if [[ $mode == crew ]]; then exec "$bin/herdr-crew" -f "$file"
+              else exec "$bin/herdr-fleet" -f "$file" --watch; fi ;;
+    *edit*)   "${EDITOR:-nvim}" "$file" ;;
+    *)        say "kept: ${file#"$HERE"/} (the planner $name is still open for questions)"; exit 0 ;;
+  esac
+done

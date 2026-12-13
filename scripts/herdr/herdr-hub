@@ -17,11 +17,14 @@ conduct() {
 }
 
 # Ask for multi-line text and save it to a file the scripts read (no quoting games).
+# An optional template from templates/ pre-fills the editor; sending it unchanged cancels.
 ask_file() {
-  local f
+  local f value=""
+  [[ -n ${3:-} && -f $bin/templates/$3 ]] && value=$(<"$bin/templates/$3")
   f=$(mktemp --suffix .md "${TMPDIR:-/tmp}/herdr-XXXX")
-  gum write --width 80 --height 10 --header "$1" --placeholder "$2 (ctrl+d to send, esc to cancel)" >"$f" || exit 0
-  [[ -s $f ]] || exit 0
+  gum write --width 80 --height 14 --header "$1" --placeholder "$2 (ctrl+d to send, esc to cancel)" \
+    --value "$value" >"$f" || exit 0
+  [[ -s $f && $(<"$f") != "$value" ]] || exit 0
   printf '%s' "$f"
 }
 
@@ -29,6 +32,7 @@ pick=$(gum choose --header "🐑 herdr · $(basename "$HERE")" \
   "🔀  jump to an agent" \
   "🤖  agent beside me" \
   "🔍  review my diff (second opinion)" \
+  "📝  tplan: plan a goal into crew or fleet tasks" \
   "🧭  crew: plan → build → review" \
   "🏛️  council: ask every agent, a judge decides" \
   "🌳  fleet: one worktree per task") || exit 0
@@ -38,10 +42,12 @@ case $pick in
   *beside*)  kind=$(installed_kinds | gum choose --header "which agent?") || exit 0
              exec "$bin/herdr-agent" "$kind" ;;
   *review*)  exec "$bin/herdr-review" ;;
-  *crew*)    f=$(ask_file "🧭 crew task" "what should the crew build?")
+  *tplan*)   f=$(ask_file "📝 tplan goal" "what do you want done? the planner splits it")
+             conduct "$bin/herdr-tplan" -f "$f" ;;
+  *crew*)    f=$(ask_file "🧭 crew task" "what should the crew build?" task.md)
              conduct "$bin/herdr-crew" -f "$f" ;;
-  *council*) f=$(ask_file "🏛️ council question" "what should the council answer?")
+  *council*) f=$(ask_file "🏛️ council question" "what should the council answer?" question.md)
              conduct "$bin/herdr-council" -f "$f" ;;
-  *fleet*)   f=$(ask_file "🌳 fleet tasks" "one per line: slug: what to do")
+  *fleet*)   f=$(ask_file "🌳 fleet tasks" "one per line: slug: what to do" TASKS.txt)
              conduct "$bin/herdr-fleet" -f "$f" --watch ;;
 esac

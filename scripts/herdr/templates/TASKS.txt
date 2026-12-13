@@ -1,0 +1,4 @@
+# One task per line: slug: what to do   (a bare slug is its own task)
+# Blank lines and # comments are skipped. Tasks must not touch the same files.
+# auth-tests: add tests for the login flow
+# api-docs: document the v2 endpoints
