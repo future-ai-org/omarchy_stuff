@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# herdr-fleet: one task = one branch = one git worktree = one herdr workspace = one agent.
+# Starts them all, hands each its task and returns; the herdr sidebar shows who is working,
+# blocked or done. With --watch it stays and pings me as each one finishes.
+#
+# Tasks are "slug: what to do" (or just "slug"), one per argument or one per line in a file.
+#
+# Usage: herdr-fleet "auth-tests: add tests for the login flow" "api-docs: document /v2"
+#        herdr-fleet -f TASKS.txt [--watch]
+# Env:   FLEET_AGENT=claude  FLEET_BASE=main
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+
+watch=0 tasks=()
+while (( $# )); do
+  case $1 in
+    -f) mapfile -t -O "${#tasks[@]}" tasks < <(grep -v '^\s*\(#\|$\)' "${2:?usage: -f FILE}"); shift 2 ;;
+    --watch) watch=1; shift ;;
+    *) tasks+=("$1"); shift ;;
+  esac
+done
+(( ${#tasks[@]} )) || die 'usage: herdr-fleet "slug: task" ... | herdr-fleet -f FILE [--watch]'
+git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1 || die "$HERE is not a git repo"
+
+kind=${FLEET_AGENT:-claude}
+started=()
+for line in "${tasks[@]}"; do
+  slug=$(slugify "${line%%:*}")
+  what=${line#*:}; [[ $what == "$line" ]] && what=$slug
+  what=${what# }
+  [[ $slug =~ ^[a-z] ]] || slug="t-$slug"
+
+  say "worktree agent/$slug"
+  args=(worktree create --cwd "$HERE" --branch "agent/$slug" --label "$slug" --no-focus)
+  [[ -n ${FLEET_BASE:-} ]] && args+=(--base "$FLEET_BASE")
+  pane=$(h "${args[@]}" | jq -r '.result.root_pane.pane_id')
+
+  start "$slug" "$kind" "$pane"
+  prompt="Your task, on branch agent/$slug in this worktree: $what. \
+Work only in this worktree. Run the relevant tests. When you are done, commit on this branch with a short \
+conventional message and reply with a 3-line summary: what changed, how you verified it, what is left."
+  if (( watch )); then
+    ( turn "$slug" "$prompt"; notify "🌳 $slug is done" "branch agent/$slug" ) &
+  else
+    h agent prompt "$slug" "$prompt" >/dev/null
+  fi
+  started+=("$slug")
+done
+ok "fleet up: ${started[*]}  (prefix+a to jump between them)"
+
+if (( watch )); then
+  wait
+  notify "🌳 fleet done" "${started[*]}"
+fi

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# herdr-review: a second-opinion reviewer beside me, on the current uncommitted diff.
+# Uses a different model family from the one that probably wrote the code (codex by default).
+#
+# Usage: herdr-review [kind]
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+
+kind=${1:-codex}
+git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1 || die "$HERE is not a git repo"
+[[ -n $(git -C "$HERE" status --porcelain) ]] || die "nothing to review: the tree is clean"
+
+name="review-$(short_id)"
+pane=$(split "$ANCHOR" right "$HERE")
+start "$name" "$kind" "$pane"
+h agent prompt "$name" "Review the uncommitted changes in this repo (git diff HEAD, plus untracked files). \
+Do not edit anything. Report only actionable findings, most severe first: file:line, what breaks, and a concrete \
+failure scenario. Say plainly if you find nothing worth fixing." >/dev/null
+ok "$name is reviewing in $pane"

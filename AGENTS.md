@@ -11,6 +11,8 @@ README.md                      index: one line per page, then further resources
 USEFUL.md                      keybindings, Omarchy shell, tmux, fresh-install steps, small fixes
 stuff/zed.md                   Zed settings.json, extensions and agent integrations
 stuff/rex.md                   Rex (terminal + multiplexer) install, keys, init.lua, agents-watch.lua, docs
+stuff/herdr.md                 Herdr config additions, keys, the multi-agent scripts and the herdr-app agent
+scripts/herdr/                 herdr-* multi-agent scripts (+ lib.sh, install.sh links them into ~/.local/bin)
 scripts/security/*.sh          hardening and monitoring scripts, each run with `sudo bash <script>`
 scripts/security/yara/omarchy.yar   YARA triage rules (`yara -r scripts/security/yara/omarchy.yar <path>`)
 ```
@@ -22,6 +24,7 @@ scripts/security/yara/omarchy.yar   YARA triage rules (`yara -r scripts/security
 | **New snippet / fix** ("save this tmux tweak") | Add it to the matching section of `USEFUL.md` (or a new `## Section` with the same `<br>` / `---` spacing), with one line saying what it does and where the file lives. |
 | **Update a config** (Zed, Rex) | Edit the code block in `stuff/<tool>.md` so it matches what she gives you, and update the prose around it if the change alters it. |
 | **New page** for a tool | `stuff/<tool>.md` titled `# <emoji> [Tool](link) Stuff`, then one README line in the same format as the others. |
+| **Herdr scripts** | In `scripts/herdr/`: source `lib.sh`, keep the herdr JSON paths in step with `herdr api schema --json`, check with `bash -n`, and keep `stuff/herdr.md` in step. Never run them yourself: they start real agents. |
 | **New or changed script** | In `scripts/security/`: header comment with what it does and a `Usage:` line, `set -euo pipefail` (or `set -eu`), refuse to run without root when it needs it, back up any file it changes. |
 
 README lines all follow one format:
@@ -37,5 +40,6 @@ with the blog part only when a post exists.
 4. Never run the security scripts yourself: they change the system as root. If she wants to test one,
    check it with `bash -n <script>` (and `shellcheck` if installed) and tell her the command to run.
 5. Check every relative link you add or move resolves to a file in the repo.
-6. Report in one or two lines what changed. Commit with a short lowercase conventional message
-   (`feat: add my rex configs and notes`, `fix: …`, `chore: …`); push only when she says so.
+6. Report in one or two lines what changed, and leave it uncommitted. **Never commit or push unless she
+   asks for it in that request**; when she does, use a short lowercase conventional message
+   (`feat: add my rex configs and notes`, `fix: …`, `chore: …`).

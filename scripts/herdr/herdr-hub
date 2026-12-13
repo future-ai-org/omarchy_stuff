@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# herdr-hub: one key (prefix+a) for the whole multi-agent setup: a gum menu in a herdr popup.
+# Quick things run right here; long ones (crew, council, fleet) get their own conductor pane
+# below the pane I was in, so the popup closes and I can watch them work.
+#
+# Usage: herdr-hub      (bound to a popup in config.toml)
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+need gum
+bin=$(dirname "$(readlink -f "$0")")
+
+# Run a long command in a new pane under the current one, in the same directory.
+conduct() {
+  local pane
+  pane=$(split "$ANCHOR" down "$HERE")
+  h pane rename "$pane" "🎼 conductor" >/dev/null || true
+  h pane run "$pane" "$(printf '%q ' "$@")" >/dev/null
+}
+
+# Ask for multi-line text and save it to a file the scripts read (no quoting games).
+ask_file() {
+  local f
+  f=$(mktemp --suffix .md "${TMPDIR:-/tmp}/herdr-XXXX")
+  gum write --width 80 --height 10 --header "$1" --placeholder "$2 (ctrl+d to send, esc to cancel)" >"$f" || exit 0
+  [[ -s $f ]] || exit 0
+  printf '%s' "$f"
+}
+
+pick=$(gum choose --header "🐑 herdr · $(basename "$HERE")" \
+  "🔀  jump to an agent" \
+  "🤖  agent beside me" \
+  "🔍  review my diff (second opinion)" \
+  "🧭  crew: plan → build → review" \
+  "🏛️  council: ask every agent, a judge decides" \
+  "🌳  fleet: one worktree per task") || exit 0
+
+case $pick in
+  *jump*)    exec "$bin/herdr-switch" ;;
+  *beside*)  kind=$(installed_kinds | gum choose --header "which agent?") || exit 0
+             exec "$bin/herdr-agent" "$kind" ;;
+  *review*)  exec "$bin/herdr-review" ;;
+  *crew*)    f=$(ask_file "🧭 crew task" "what should the crew build?")
+             conduct "$bin/herdr-crew" -f "$f" ;;
+  *council*) f=$(ask_file "🏛️ council question" "what should the council answer?")
+             conduct "$bin/herdr-council" -f "$f" ;;
+  *fleet*)   f=$(ask_file "🌳 fleet tasks" "one per line: slug: what to do")
+             conduct "$bin/herdr-fleet" -f "$f" --watch ;;
+esac

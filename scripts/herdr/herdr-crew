@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# herdr-crew: one task, three agents, one tab: a planner, a builder and a reviewer that loop
+# until the reviewer approves (or the rounds run out). They hand work to each other through
+# files in .crew/<id>/ (plan.md, build-N.md, review-N.md), never by reading each other's screens.
+#
+#   ┌──────────────┬──────────────┐
+#   │              │ builder      │
+#   │ planner      ├──────────────┤
+#   │              │ reviewer     │
+#   └──────────────┴──────────────┘
+#
+# The script itself is the conductor: run it in a pane and watch it log, or let the
+# herdr-hub key binding open a conductor pane for you. Approvals stay ON: when an agent
+# stops for a permission or a question, herdr pings me and the crew waits.
+#
+# Usage: herdr-crew "task description"
+#        herdr-crew -f task.md
+# Env:   CREW_PLANNER=claude CREW_BUILDER=codex CREW_REVIEWER=claude CREW_ROUNDS=3
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+
+if [[ ${1:-} == -f ]]; then task=$(<"${2:?usage: herdr-crew -f FILE}"); else task=${1:-}; fi
+[[ -n $task ]] || die 'usage: herdr-crew "task" | herdr-crew -f FILE'
+
+planner_kind=${CREW_PLANNER:-claude}
+builder_kind=${CREW_BUILDER:-codex}
+reviewer_kind=${CREW_REVIEWER:-claude}
+rounds=${CREW_ROUNDS:-3}
+
+id=$(short_id)
+crew="$HERE/.crew/$id"
+mkdir -p "$crew"
+ignore_locally .crew
+printf '%s\n' "$task" >"$crew/task.md"
+say "crew $id in $HERE (handoff: .crew/$id/)"
+
+# Layout: a new tab, planner on the left, builder and reviewer stacked on the right.
+plan_pane=$(new_tab "crew:$id" "$HERE")
+build_pane=$(split "$plan_pane" right "$HERE")
+review_pane=$(split "$build_pane" down "$HERE")
+
+P="plan-$id" B="build-$id" R="review-$id"
+start "$P" "$planner_kind" "$plan_pane"
+start "$B" "$builder_kind" "$build_pane"
+start "$R" "$reviewer_kind" "$review_pane"
+
+rel=".crew/$id"
+
+# 1. Plan
+say "planning…"
+turn "$P" "You are the PLANNER in a three-agent crew (planner, builder, reviewer). Read $rel/task.md. \
+Explore the code you need, but do not edit any file except $rel/plan.md. Write a short, concrete plan there: \
+the goal, the files to change, numbered steps, how to verify (exact test or run commands), and risks. \
+The builder will follow it literally, so be specific. Reply with one line when the file is written."
+[[ -s $crew/plan.md ]] || die "planner finished without writing $rel/plan.md"
+ok "plan ready: $rel/plan.md"
+
+# 2. Build → review, until approved
+round=1
+feedback=""
+while (( round <= rounds )); do
+  say "round $round: building…"
+  turn "$B" "You are the BUILDER in a three-agent crew. Implement $rel/plan.md in this repo.$feedback \
+Run the verification commands from the plan. Do not commit. When done, write $rel/build-$round.md: what you \
+changed (files), what you ran and its result, anything you could not do. Reply with one line when it is written."
+  [[ -s $crew/build-$round.md ]] || die "builder finished without writing $rel/build-$round.md"
+
+  say "round $round: reviewing…"
+  turn "$R" "You are the REVIEWER in a three-agent crew. Compare the uncommitted changes (git diff, plus \
+untracked files) against $rel/task.md and $rel/plan.md, and read $rel/build-$round.md. Do not edit code. \
+Run the tests if that helps you judge. Write $rel/review-$round.md whose FIRST line is exactly \
+'VERDICT: APPROVE' or 'VERDICT: CHANGES', followed by actionable findings only (file:line, what is wrong, \
+what to do), most severe first. Approve when the task is done and nothing important is broken; style nits \
+alone are not a reason to block. Reply with one line when it is written."
+  review="$crew/review-$round.md"
+  [[ -s $review ]] || die "reviewer finished without writing $rel/review-$round.md"
+
+  if head -n1 "$review" | grep -q 'VERDICT: APPROVE'; then
+    ok "approved in round $round"
+    notify "✅ crew $id: approved" "round $round · see $rel/review-$round.md"
+    say "the diff is waiting for you: git diff · commit when you are happy"
+    exit 0
+  fi
+  say "changes requested: $rel/review-$round.md"
+  feedback=" The reviewer sent round $round back: first read $rel/review-$round.md and fix every finding in it."
+  round=$((round + 1))
+done
+
+notify "⚠️ crew $id: not approved after $rounds rounds" "last review: $rel/review-$rounds.md" request
+die "no approval after $rounds rounds; read $rel/review-$rounds.md and take it from here"

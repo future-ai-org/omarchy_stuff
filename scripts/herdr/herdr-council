@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# herdr-council: ask the same question to every agent I have installed, side by side in a new
+# tab, then let a judge read all the answers and write one verdict that keeps the disagreements.
+# Read-only by design: council members may read the code but not change it.
+#
+# Usage: herdr-council "question"
+#        herdr-council -f question.md
+# Env:   COUNCIL="claude codex pi"   (default: every installed kind, up to 4)
+#        COUNCIL_JUDGE=claude
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+
+if [[ ${1:-} == -f ]]; then question=$(<"${2:?usage: herdr-council -f FILE}"); else question=${1:-}; fi
+[[ -n $question ]] || die 'usage: herdr-council "question" | herdr-council -f FILE'
+
+read -r -a kinds <<<"${COUNCIL:-$(installed_kinds | head -n4 | tr '\n' ' ')}"
+(( ${#kinds[@]} >= 2 )) || die "a council needs at least two agent kinds (have: ${kinds[*]:-none})"
+judge_kind=${COUNCIL_JUDGE:-claude}
+
+id=$(short_id)
+dir="$HERE/.council/$id" rel=".council/$id"
+mkdir -p "$dir"
+ignore_locally .council
+printf '%s\n' "$question" >"$dir/question.md"
+say "council $id: ${kinds[*]} (judge: $judge_kind)"
+
+# One column per member; the judge gets a strip along the bottom of the first column.
+panes=("$(new_tab "council:$id" "$HERE")")
+for ((i = 1; i < ${#kinds[@]}; i++)); do
+  panes+=("$(split "${panes[i - 1]}" right "$HERE")")
+done
+judge_pane=$(split "${panes[0]}" down "$HERE")
+
+names=()
+for i in "${!kinds[@]}"; do
+  names+=("${kinds[i]}-$id")
+  start "${names[i]}" "${kinds[i]}" "${panes[i]}"
+done
+
+# Everyone answers at once; each `turn` runs in the background and we wait for all of them.
+for i in "${!kinds[@]}"; do
+  turn "${names[i]}" "Answer the question in $rel/question.md, about this repo. You may read files and run \
+read-only commands, but do not change anything. Think independently: other agents are answering too and you \
+will not see them. Write your answer to $rel/${kinds[i]}.md: a direct answer first, then your reasoning and the \
+evidence (files, lines, commands), then what would change your mind. Reply with one line when it is written." &
+done
+wait
+for k in "${kinds[@]}"; do [[ -s $dir/$k.md ]] || say "⚠ $k wrote no answer; the judge goes without it"; done
+
+start "judge-$id" "$judge_kind" "$judge_pane"
+turn "judge-$id" "You are the JUDGE of a council of coding agents. Read $rel/question.md and every other \
+.md file in $rel/ (one answer per agent, named after it). Verify the claims that matter against the code. \
+Write $rel/verdict.md: the best answer in a few lines; where the agents agree; where they disagree and who \
+is right, with evidence; anything all of them missed. Do not change any other file. Reply with one line when it is written."
+
+[[ -s $dir/verdict.md ]] || die "the judge did not write $rel/verdict.md"
+notify "🏛️ council $id has a verdict" "$rel/verdict.md"
+ok "verdict: $rel/verdict.md"
+command -v glow >/dev/null && glow "$dir/verdict.md" || cat "$dir/verdict.md"

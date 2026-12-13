@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# herdr-agent: start a coding agent in a split beside the focused pane, same directory.
+# Splits right when the pane is wide, down when it is tall. The agent gets a name
+# (claude, claude-2, ...) so scripts and other agents can target it.
+#
+# Usage: herdr-agent [kind] [name]      kind: claude (default), codex, pi, opencode, ...
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+
+kind=${1:-claude}
+[[ -n $ANCHOR ]] || die "no pane to split"
+
+name=${2:-}
+if [[ -z $name ]]; then
+  taken=$(h agent list | jq -r '.result.agents[].name // empty')
+  name=$kind n=1
+  while grep -qx "$name" <<<"$taken"; do n=$((n + 1)); name="$kind-$n"; done
+fi
+
+# Terminal cells are ~2x taller than wide: split right when the pane is "landscape".
+read -r w hgt < <(h pane layout --pane "$ANCHOR" \
+  | jq -r --arg p "$ANCHOR" '.result.layout.panes[] | select(.pane_id == $p) | "\(.rect.width) \(.rect.height)"')
+dir=down
+(( ${w:-0} > 2 * ${hgt:-0} )) && dir=right
+
+pane=$(split "$ANCHOR" "$dir" "$HERE")
+start "$name" "$kind" "$pane"
+ok "$name ($kind) is up in $pane"

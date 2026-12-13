@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# herdr-switch: an attention queue of every agent in the session, in fzf.
+# Blocked agents first, then done, working, idle. The preview shows the agent's screen.
+#   enter   jump to it
+#   ctrl-p  send it a prompt (asks with gum)
+#   ctrl-r  refresh the list
+#
+# Usage: herdr-switch      (bound to a popup in config.toml)
+source "$(dirname "$(readlink -f "$0")")/lib.sh"
+need fzf
+
+list() {
+  herdr agent list | jq -r '
+    def rank: {"blocked":0,"done":1,"working":2,"unknown":3,"idle":4}[.agent_status] // 5;
+    def icon: {"blocked":"🙋","done":"✅","working":"⚙️","idle":"💤","unknown":"❔"}[.agent_status] // "·";
+    .result.agents | sort_by(rank) | .[]
+    | [(.name // .pane_id), icon, .agent_status, (.agent // "?"), .pane_id,
+       ((.title // .terminal_title_stripped // "") | .[0:50])] | @tsv' \
+  | column -t -s $'\t'
+}
+export -f list
+
+choice=$(list | SHELL=$BASH fzf --reverse --no-sort --header 'enter: jump · ctrl-p: prompt · ctrl-r: refresh' \
+  --prompt '🐑 agents › ' \
+  --preview 'herdr agent read {1} --source recent-unwrapped --lines 60 | jq -r .result.read.text | tail -n "$FZF_PREVIEW_LINES"' \
+  --preview-window 'right,60%' \
+  --expect ctrl-p \
+  --bind 'ctrl-r:reload(list)') || exit 0
+
+key=$(sed -n 1p <<<"$choice")
+target=$(sed -n 2p <<<"$choice" | awk '{print $1}')
+[[ -n $target ]] || exit 0
+
+if [[ $key == ctrl-p ]]; then
+  need gum
+  text=$(gum write --placeholder "prompt for $target (ctrl+d to send)") || exit 0
+  [[ -n $text ]] && h agent prompt "$target" "$text" >/dev/null
+else
+  h agent focus "$target" >/dev/null
+fi
