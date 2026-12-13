@@ -232,6 +232,46 @@ The scripts above drive the herdr TUI. The Herdr desktop app (`herdr-app`) is a 
 
 ---
 
+## Usage strip and session history (herdr-app mods)
+
+<br>
+
+Two mods for the app, in [`herdr-app/mods/`](../herdr-app/mods). Both read local files only (no network, never `auth.json` or credentials) through a small `scan.py` with a cache in `~/.cache/`:
+
+| Mod | What it does |
+| :--- | :--- |
+| [`usage-strip`](../herdr-app/mods/usage-strip) | a 24px bar at the bottom of the window. **Claude**: tokens in the current 5h block (estimated, marked `~`, with its end time), today and 7d, from `~/.claude/projects/**/*.jsonl`; Claude Code keeps no quota % locally. **Codex**: the last rate-limit reading the server logged in `~/.codex/sessions` (% used, reset, how old it is, plan), plus today and 7d. Refreshes every 60s, click to refresh |
+| [`session-history`](../herdr-app/mods/session-history) | a hidden right panel (`ctrl-shift-h`, or "Toggle session history" in the palette): past Claude Code and Codex sessions, newest first, with title, folder, branch and age; filter and All/Claude/Codex. Click or `enter` resumes it in a new tab in its folder (`claude --resume <id>` / `codex --no-daemon resume <id>`); running Claude sessions are marked and not resumed twice |
+
+<br>
+
+To install, copy the two folders into `~/.config/herdr-app/mods/`, check them, and add the blocks to a clone of the `main` layout (never to `main` itself):
+
+```bash
+cp -r herdr-app/mods/usage-strip herdr-app/mods/session-history ~/.config/herdr-app/mods/
+herdr-app check ~/.config/herdr-app/mods/usage-strip
+herdr-app check ~/.config/herdr-app/mods/session-history
+herdr-app do layout.clone '{"name":"main","as":"main-sessions"}'
+```
+
+```json
+// in the work column, replacing the empty 8px "work-bottom" spacer
+{ "id": "usage", "type": "block", "content": { "mod": "usage-strip" }, "size": { "px": 24 } }
+
+// last child of the "sheet" row, right of the terminals
+{ "id": "history", "type": "block", "content": { "mod": "session-history" },
+  "size": { "px": 360 }, "min": 260, "max": 640, "hidden": true }
+```
+
+```json
+// ~/.config/herdr-app/keys.json, under "global"
+"ctrl-shift-h": "layout.toggle:history"
+```
+
+<br>
+
+---
+
 ## Notes
 
 <br>

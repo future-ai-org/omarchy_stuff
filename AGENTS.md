@@ -13,6 +13,7 @@ stuff/zed.md                   Zed settings.json, extensions and agent integrati
 stuff/rex.md                   Rex (terminal + multiplexer) install, keys, init.lua, agents-watch.lua, docs
 stuff/herdr.md                 Herdr config additions, keys, the multi-agent scripts and the herdr-app agent
 scripts/herdr/                 herdr-* multi-agent scripts (+ lib.sh, install.sh links them into ~/.local/bin)
+herdr-app/mods/                herdr-app mods (usage-strip, session-history), documented in stuff/herdr.md
 scripts/security/*.sh          hardening and monitoring scripts, each run with `sudo bash <script>`
 scripts/security/yara/omarchy.yar   YARA triage rules (`yara -r scripts/security/yara/omarchy.yar <path>`)
 ```

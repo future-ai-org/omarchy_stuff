@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "focusable": true,
+  "palette": [
+    { "title": "Toggle session history", "command": "layout.toggle", "args": { "id": "history" }, "words": "claude codex resume sessions past" }
+  ]
+}
