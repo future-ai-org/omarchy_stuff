@@ -1,0 +1,38 @@
+# Syntax-only checks. Nothing here runs the scripts: the security scripts change the system as root
+# and the herdr scripts start real agents.
+name: smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: bash -n on every shell script
+        run: |
+          set -euo pipefail
+          status=0
+          count=0
+          while IFS= read -r -d '' f; do
+            if [[ "$f" == *.sh ]] || head -n1 "$f" | grep -qE '^#!.*\b(ba)?sh\b'; then
+              count=$((count + 1))
+              if bash -n "$f"; then echo "ok   $f"; else echo "::error file=$f::bash -n failed"; status=1; fi
+            fi
+          done < <(git ls-files -z scripts)
+          test "$count" -gt 0 || { echo "::error::no shell scripts found"; exit 1; }
+          exit "$status"
+      - name: Parse the herdr-app mod files (Python and JSON)
+        run: |
+          set -euo pipefail
+          git ls-files -z 'herdr-app/*.py' | xargs -0 -r -n1 python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1]); print("ok  ", sys.argv[1])'
+          git ls-files -z 'herdr-app/*.json' | xargs -0 -r -n1 python3 -c 'import json, sys; json.load(open(sys.argv[1])); print("ok  ", sys.argv[1])'
